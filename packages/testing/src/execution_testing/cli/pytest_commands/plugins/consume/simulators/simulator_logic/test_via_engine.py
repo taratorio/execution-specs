@@ -134,7 +134,13 @@ def test_blockchain_via_engine(
                     version = payload.new_payload_version
                     logger.info(f"Sending engine_newPayloadV{version}...")
                     try:
-                        payload_response = engine_rpc.new_payload(
+                        # Retry on SYNCING: with client reuse (enginex) there is
+                        # no initial FCU-to-genesis to absorb the client's
+                        # execution-engine startup, so the first newPayloads can
+                        # race readiness and return SYNCING. Mirrors engine-mode's
+                        # forkchoice_updated_with_retry; returns immediately on any
+                        # terminal status (VALID/INVALID/ACCEPTED).
+                        payload_response = engine_rpc.new_payload_with_retry(
                             *payload.params,
                             version=payload.new_payload_version,
                         )
