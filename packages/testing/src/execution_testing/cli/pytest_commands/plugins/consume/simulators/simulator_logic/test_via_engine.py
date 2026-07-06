@@ -15,6 +15,8 @@ responses.
 
 from typing import Union
 
+from hive.client import Client
+
 from execution_testing.exceptions import UndefinedException
 from execution_testing.fixtures import (
     BlockchainEngineFixture,
@@ -49,6 +51,7 @@ def test_blockchain_via_engine(
     fixture: Union[BlockchainEngineFixture, BlockchainEngineXFixture],
     strict_exception_matching: bool,
     genesis_header: FixtureHeader,
+    client: Client,
 ) -> None:
     """
     Execute blockchain test fixtures against a client using the Engine API.
@@ -75,7 +78,13 @@ def test_blockchain_via_engine(
     3. For valid payloads, perform forkchoice update to finalize chain
        (unless client is being reused, in which case skip FCU)
     """
-    if isinstance(fixture, BlockchainEngineFixture):
+    is_enginex = isinstance(fixture, BlockchainEngineXFixture)
+    if not is_enginex or getattr(client, "needs_genesis_init", False):
+        genesis_hash = (
+            genesis_header.block_hash
+            if is_enginex
+            else fixture.genesis.block_hash
+        )
         with timing_data.time("Initial forkchoice update"):
             logger.info(
                 "Sending initial forkchoice update to genesis block..."
@@ -83,7 +92,7 @@ def test_blockchain_via_engine(
             try:
                 response = engine_rpc.forkchoice_updated_with_retry(
                     forkchoice_state=ForkchoiceState(
-                        head_block_hash=fixture.genesis.block_hash,
+                        head_block_hash=genesis_hash,
                     ),
                     forkchoice_version=fixture.payloads[
                         0
@@ -100,6 +109,8 @@ def test_blockchain_via_engine(
                 raise LoggedError(
                     f"Timed out waiting for forkchoice update to genesis: {e}"
                 ) from None
+        if is_enginex:
+            client.needs_genesis_init = False
 
     with timing_data.time("Get genesis block"):
         logger.info("Calling getBlockByNumber to get genesis block...")

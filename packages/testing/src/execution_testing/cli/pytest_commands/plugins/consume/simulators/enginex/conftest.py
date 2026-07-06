@@ -200,6 +200,7 @@ def client(
             group_identifier, resolved_client
         )
         resolved_client.multi_test = True
+        resolved_client.needs_genesis_init = True
 
     try:
         yield resolved_client
